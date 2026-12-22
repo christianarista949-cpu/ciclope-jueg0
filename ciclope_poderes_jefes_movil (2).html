@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cíclope: Poderes y Jefes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1426;color:#fff;font-family:system-ui,Arial;text-align:center}
+main{max-width:850px;margin:auto;padding:12px}h1{color:#ffd34e;margin:8px 0}
+p{color:#d6e0f5;margin:7px 0}
+.hud{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-weight:800;margin:8px}
+canvas{display:block;width:100%;height:auto;max-width:800px;margin:10px auto;border:2px solid #6279a8;border-radius:14px;background:#111e38;touch-action:none}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;max-width:620px;margin:10px auto}
+button{border:0;border-radius:13px;padding:14px 8px;background:#ffd34e;color:#14203a;font-weight:900;font-size:16px;touch-action:none;user-select:none}
+button:active{filter:brightness(1.12);transform:scale(.97)}
+#special{background:#e34b5c;color:white}#start{background:#79d8ff;grid-column:1/-1}
+.small{font-size:12px;color:#aebbd4}
+</style>
+</head>
+<body><main>
+<h1>⚡ CÍclope: Poderes y Jefes</h1>
+<p>Defiende la base, carga tu poder especial y derrota al jefe.</p>
+<div class="hud"><span id="score">Puntos: 0</span><span id="lives">Vidas: 3</span><span id="level">Nivel: 1</span></div>
+<canvas id="game" width="800" height="450"></canvas>
+<div class="controls">
+<button id="left">◀ IZQUIERDA</button>
+<button id="fire">⚡ RAYO</button>
+<button id="right">DERECHA ▶</button>
+<button id="special">💥 PODER ESPECIAL</button>
+<button id="start">INICIAR / REINICIAR</button>
+</div>
+<p id="status">Pulsa iniciar para comenzar.</p>
+<p class="small">Móvil: mantén pulsado izquierda/derecha y toca RAYO. El poder especial elimina drones y daña al jefe. PC: ← → y espacio; X para poder especial.</p>
+</main>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let player,shots,enemies,boss,score,lives,level,running,keys={},frame=0,lastShot=0,specialReady=true,anim=null,flash=0;
+function hud(){$('score').textContent='Puntos: '+score;$('lives').textContent='Vidas: '+lives;$('level').textContent='Nivel: '+level;$('special').textContent=specialReady?'💥 PODER ESPECIAL':'⏳ RECARGANDO';}
+function reset(){if(anim)cancelAnimationFrame(anim);player={x:400,y:380};shots=[];enemies=[];boss=null;score=0;lives=3;level=1;frame=0;running=true;keys={};specialReady=true;flash=0;hud();$('status').textContent='¡Cuidado! Los drones se acercan.';}
+function drawHero(){
+ ctx.save();ctx.translate(player.x,player.y);
+ ctx.fillStyle='#24519a';ctx.fillRect(-16,-28,32,42);
+ ctx.fillStyle='#f2c2a0';ctx.fillRect(-12,-25,24,14);
+ ctx.fillStyle='#d6283d';ctx.fillRect(-15,-21,30,7);
+ ctx.fillStyle='#ffec8a';ctx.fillRect(-8,-19,16,3);
+ ctx.fillStyle='#f4c34e';ctx.fillRect(-16,-4,32,5);
+ ctx.fillStyle='#263d70';ctx.fillRect(-19,13,38,10);
+ ctx.fillStyle='#fff';ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillText('CÍCLOPE',0,39);
+ ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,800,450);
+ let grd=ctx.createLinearGradient(0,0,0,450);grd.addColorStop(0,'#152442');grd.addColorStop(1,'#26395b');ctx.fillStyle=grd;ctx.fillRect(0,0,800,450);
+ ctx.fillStyle='#526789';for(let i=0;i<14;i++){ctx.fillRect(i*65+10,35+(i%4)*17,2,2)}
+ ctx.fillStyle='#405578';ctx.fillRect(0,425,800,25);drawHero();
+ shots.forEach(s=>{ctx.shadowColor='#ff304e';ctx.shadowBlur=16;ctx.fillStyle='#ff304e';ctx.fillRect(s.x-5,s.y-18,10,28);ctx.shadowBlur=0});
+ enemies.forEach(e=>{ctx.fillStyle='#7bd4ff';ctx.beginPath();ctx.arc(e.x,e.y,16,0,Math.PI*2);ctx.fill();ctx.fillStyle='#14233e';ctx.fillRect(e.x-10,e.y-4,20,7);ctx.fillStyle='#ff5366';ctx.fillRect(e.x-6,e.y-2,4,3);ctx.fillRect(e.x+3,e.y-2,4,3)});
+ if(boss){
+  ctx.fillStyle='#7b4bc2';ctx.beginPath();ctx.arc(boss.x,boss.y,38,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#d7b8ff';ctx.fillRect(boss.x-25,boss.y-10,50,12);
+  ctx.fillStyle='#ff405a';ctx.fillRect(boss.x-16,boss.y-7,32,6);
+  ctx.fillStyle='#fff';ctx.font='bold 13px Arial';ctx.textAlign='center';ctx.fillText('JEFE',boss.x,boss.y-48);
+  ctx.fillStyle='#3b1b32';ctx.fillRect(270,18,260,13);ctx.fillStyle='#ff5366';ctx.fillRect(270,18,260*Math.max(0,boss.hp/boss.maxHp),13);
+  ctx.strokeStyle='#fff';ctx.strokeRect(270,18,260,13);
+ }
+ if(flash>0){ctx.fillStyle='rgba(255,70,90,'+(flash/18)+')';ctx.fillRect(0,0,800,450);flash--}
+}
+function shoot(){if(!running)return;let now=Date.now();if(now-lastShot>220){shots.push({x:player.x,y:player.y-25,damage:1});lastShot=now}}
+function special(){if(!running||!specialReady)return;specialReady=false;flash=18;score+=enemies.length*5;enemies=[];if(boss){boss.hp-=5;if(boss.hp<=0){boss=null;score+=100;level++;$('status').textContent='¡Jefe derrotado! Nivel '+level;}}hud();setTimeout(()=>{specialReady=true;hud()},5000)}
+function spawnBoss(){boss={x:400,y:90,hp:20+level*5,maxHp:20+level*5,dir:1,speed:2+level*.15};$('status').textContent='¡Apareció un JEFE! Apunta y usa tu poder especial.'}
+function loop(){
+ if(!running){draw();return}frame++;
+ if(keys.ArrowLeft||keys.a)player.x-=5;if(keys.ArrowRight||keys.d)player.x+=5;player.x=Math.max(25,Math.min(775,player.x));if(keys[' '])shoot();if(keys.x)special();
+ let interval=Math.max(24,50-level*3);
+ if(!boss&&frame%(interval*10)===0)spawnBoss();
+ if(!boss&&frame%interval===0)enemies.push({x:25+Math.random()*750,y:-15,speed:1.5+Math.random()*1.5+level*.12});
+ shots.forEach(s=>s.y-=9);enemies.forEach(e=>e.y+=e.speed);
+ if(boss){boss.x+=boss.dir*boss.speed;if(boss.x>750||boss.x<50)boss.dir*=-1;if(frame%65===0)enemies.push({x:boss.x,y:boss.y+28,speed:2.5+level*.15})}
+ for(let i=enemies.length-1;i>=0;i--){let e=enemies[i],hit=false;
+  for(let j=shots.length-1;j>=0;j--){let s=shots[j];if(Math.hypot(e.x-s.x,e.y-s.y)<23){enemies.splice(i,1);shots.splice(j,1);score+=10;hit=true;hud();break}}
+  if(!hit&&e.y>420){enemies.splice(i,1);lives--;hud();if(lives<=0){running=false;$('status').textContent='Fin del juego. Puntuación: '+score+'. Pulsa reiniciar.';break}}
+ }
+ if(boss){for(let j=shots.length-1;j>=0;j--){let s=shots[j];if(Math.hypot(boss.x-s.x,boss.y-s.y)<43){shots.splice(j,1);boss.hp--;if(boss.hp<=0){boss=null;score+=100;level++;hud();$('status').textContent='¡Jefe derrotado! Avanzaste al nivel '+level+' 🔥';break}}}}
+ shots=shots.filter(s=>s.y>-30);draw();if(running)anim=requestAnimationFrame(loop);
+}
+$('start').onclick=()=>{reset();loop()};
+$('fire').onpointerdown=e=>{e.preventDefault();shoot()};
+$('special').onpointerdown=e=>{e.preventDefault();special()};
+function bind(id,key){let b=$(id);b.onpointerdown=e=>{e.preventDefault();keys[key]=true};['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[key]=false))}
+bind('left','ArrowLeft');bind('right','ArrowRight');
+window.addEventListener('keydown',e=>{let k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=true;if([' ','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault()});
+window.addEventListener('keyup',e=>{let k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=false});
+window.addEventListener('blur',()=>keys={});draw();hud();
+</script></body></html>
